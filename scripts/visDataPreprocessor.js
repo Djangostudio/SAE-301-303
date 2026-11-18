@@ -216,6 +216,18 @@
   }
 
   /**
+   * Fonction privée : met un texte en minuscules et sans accents, pour comparer
+   * "Fiscalité" et "fiscalite" comme le même mot
+   */
+  function normaliser(texte) {
+    return (texte || '')
+      .normalize('NFD')                // sépare chaque lettre de son accent : "é" devient "e" + "´"
+      .replace(/[̀-ͯ]/g, '') // supprime les accents
+      .toLowerCase()
+      .trim();
+  }
+
+  /**
    * Liste des sessions (années de collecte) présentes dans les candidatures, de la plus récente à la plus ancienne
    * @param {Array} candidatures tableau stats.candidatures
    * @returns tableau d'années, ex. [2023, 2022, 2021]
@@ -297,11 +309,13 @@
         nbAdmis: g ? g.accept : null,
         nbPropositions: g ? g.prop : null,
         rangDernierAppele: g ? g.rangDernier : null,
+        candidatsParPlace: g && g.capacite ? Math.round(g.nb / g.capacite) : null,
         tauxAcces: g ? pourcentage(g.prop, g.nb) : null,
         pctAdmisFemmes: g ? pourcentage(g.acceptFemmes, g.accept) : null,
         // InsererPro (niveau établissement)
         tauxEmploiStable: insertion ? insertion.tauxEmploiStable : null,
         nbReponses: insertion ? insertion.nbReponses : null,
+        anneeEmploiStable: insertion ? insertion.annee : null,
         echantillonFragile: insertion ? insertion.echantillonFragile : false,
       };
     });
@@ -309,17 +323,29 @@
 
   /**
    * Filtre les formations selon les choix de l'utilisateur.
-   * Un filtre à null (ou false pour l'alternance) veut dire "pas de filtre".
+   * Un filtre vide (null, '' ou false) veut dire "pas de filtre".
    * @param {Array} formations formations avec indicateurs
-   * @param {Object} filtres {mentionId, academieId, alternanceSeulement}
+   * @param {Object} filtres {recherche, mentionId, ville}
    * @returns tableau de formations filtrées
    */
   window.MAINAPP.vizDataPreprocessor.filtrerFormations = function (formations, filtres) {
-    const { mentionId = null, academieId = null, alternanceSeulement = false } = filtres;
+    const { recherche = '', mentionId = null, ville = null } = filtres;
+    const motsCherches = normaliser(recherche);
     return formations
+      .filter((f) => motsCherches === ''
+        || normaliser(`${f.parcours} ${f.mentionNom} ${f.etabNom} ${f.ville}`).includes(motsCherches))
       .filter((f) => mentionId === null || f.mentionId === mentionId)
-      .filter((f) => academieId === null || f.academieId === academieId)
-      .filter((f) => !alternanceSeulement || f.alternance);
+      .filter((f) => ville === null || f.ville === ville);
+  }
+
+  /**
+   * Liste des villes où se trouvent les formations, sans doublon, par ordre alphabétique
+   * @param {Array} formations formations (formationsDroit ou formations avec indicateurs)
+   * @returns tableau de noms de villes, ex. ['AIX-EN-PROVENCE', 'ANGERS', ...]
+   */
+  window.MAINAPP.vizDataPreprocessor.listerVilles = function (formations) {
+    return Array.from(new Set(formations.map((f) => f.ville).filter((ville) => ville)))
+      .sort((v1, v2) => v1.localeCompare(v2));
   }
 
   /**
@@ -373,6 +399,32 @@
       tauxAccesGlobal: totalCandidats ? Math.round((totalPropositions / totalCandidats) * 100) : null,
       tauxEmploiStableMoyen: valeursEmploi.length
         ? Math.round(valeursEmploi.reduce((t, v) => t + v, 0) / valeursEmploi.length)
+        : null,
+    };
+  }
+
+  /**
+   * Prépare les données de la fiche d'une formation : une barre par indicateur, et les parts du donut.
+   * @param {Array} formations formations de la session
+   * @param {string} formationId identifiant (ifc) de la formation choisie
+   * @returns objet {formation, barres, admis}, ou null si la formation est introuvable
+   */
+  window.MAINAPP.vizDataPreprocessor.prepareDataForFiche = function (formations, formationId) {
+    // retrouve la formation choisie par son identifiant
+    const formation = formations.find((f) => f.idFormation === formationId);
+    if (!formation) {
+      return null;
+    }
+    return {
+      formation,
+      // une barre = un indicateur, tous en % (même axe de 0 à 100)
+      barres: [
+        { nom: "Taux d'accès", valeur: formation.tauxAcces, personnage: 'jeune' },
+        { nom: "Taux d'emploi stable", valeur: formation.tauxEmploiStable, personnage: 'costume' },
+      ],
+      // les 2 parts du donut, en pourcentages (null si l'API n'a pas les chiffres)
+      admis: formation.pctAdmisFemmes !== null
+        ? { femmes: formation.pctAdmisFemmes, hommes: 100 - formation.pctAdmisFemmes }
         : null,
     };
   }

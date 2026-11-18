@@ -1,15 +1,18 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MAPSTER - Trouve ton master de droit</title>
+
   <!-- styles -->
   <link href="styles/main.css" rel="stylesheet" />
 
-  <!-- Bibliotheque echarts -->
+  <!-- Bibliothèque echarts -->
   <script src="node_modules/echarts/dist/echarts.js"></script>
 
-  <!-- Bibliotheques du site -->
+  <!-- Bibliothèques du site -->
   <script src="scripts/network.js" defer></script>
   <script src="scripts/storage.js" defer></script>
   <script src="scripts/visDataPreprocessor.js" defer></script>
@@ -18,19 +21,286 @@
 </head>
 
 <body>
-  <h1>Visualisation de salaires médians 30 mois à l'issue de l'obtention du master</h1>
+  <!-- ====================== EN-TÊTE ====================== -->
+  <header class="entete">
+    <a href="#explorer" class="logo"><img src="images/logo-mapster.svg" alt="MAPSTER - accueil" width="174" height="32" /></a>
+    <nav aria-label="Navigation principale">
+      <ul>
+        <li><a href="#explorer" aria-current="page">Explorer</a></li>
+        <!-- v2 : Vue d'ensemble, Favoris -->
+        <li><a href="#a-propos">À propos</a></li>
+      </ul>
+    </nav>
+    <p class="discipline">Droit et science politique</p>
+  </header>
+
   <main>
-    <div id="salaireMedianHeatmap">
-      <h3></h3>
-      <div class="viz"></div>
-    </div>
-    <div id="salaireLines">
-      <h3></h3>
-      <div class="viz"></div>
-    </div>
+    <!-- ====================== ÉCRAN EXPLORER ====================== -->
+    <section id="explorer" aria-labelledby="titreExplorer">
+      <p class="surtitre">Discipline · Droit et science politique</p>
+      <h1 id="titreExplorer">Trouve ton master de droit</h1>
+      <p class="intro">
+        <span id="nbMastersIntro">…</span> masters publics en France. Regarde où ils sont,
+        tes chances d'y entrer et ce que deviennent les diplômés.
+      </p>
+
+      <!-- Recherche -->
+      <form id="formRecherche" role="search">
+        <label for="recherche" class="sr-only">Rechercher un master</label>
+        <input type="search" id="recherche" name="recherche" placeholder="Quel master tu cherches ?" />
+        <button type="submit">Chercher</button>
+      </form>
+
+      <!-- Filtres -->
+      <form id="filtres">
+        <fieldset>
+          <legend class="sr-only">Filtrer les masters</legend>
+          <label>
+            Mention :
+            <select id="selectMention">
+              <option value="">toutes</option>
+            </select>
+          </label>
+          <label>
+            Ville :
+            <select id="selectVille">
+              <option value="">toutes</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <!-- Les boutons radio des sessions sont créés par le JS, d'après les données -->
+        <fieldset id="sessions">
+          <legend>Session</legend>
+        </fieldset>
+      </form>
+
+      <!-- Indicateurs clés -->
+      <section aria-labelledby="titreIndicateurs">
+        <h2 id="titreIndicateurs" class="sr-only">Indicateurs clés</h2>
+        <dl id="indicateursCles">
+          <div>
+            <dt>Masters</dt>
+            <dd class="valeur" id="kpiMasters">…</dd>
+            <dd class="detail">formations affichées</dd>
+          </div>
+          <div>
+            <dt>Places</dt>
+            <dd class="valeur" id="kpiPlaces">…</dd>
+            <dd class="detail">capacité totale</dd>
+          </div>
+          <div>
+            <dt>Candidats</dt>
+            <dd class="valeur" id="kpiCandidats">…</dd>
+            <dd class="detail">candidatures</dd>
+          </div>
+          <div>
+            <dt>Admis</dt>
+            <dd class="valeur" id="kpiAdmis">…</dd>
+            <dd class="detail">ont accepté</dd>
+          </div>
+          <div>
+            <dt>Taux d'accès</dt>
+            <dd class="valeur" id="kpiTauxAcces">…</dd>
+            <dd class="detail">propositions / candidats</dd>
+          </div>
+          <div>
+            <dt>Emploi stable</dt>
+            <dd class="valeur" id="kpiEmploiStable">…</dd>
+            <dd class="detail">à 30 mois, par étab.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <!-- Carte (v2) -->
+      <section id="carte" aria-labelledby="titreCarte">
+        <h2 id="titreCarte">Où sont les masters</h2>
+        <p><span id="nbVilles">…</span> villes</p>
+        <figure>
+          <div class="viz"></div>
+          <figcaption>Clique sur une ville pour filtrer la liste.</figcaption>
+        </figure>
+      </section>
+
+      <!-- Liste des masters -->
+      <section id="resultats" aria-labelledby="titreResultats">
+        <header>
+          <h2 id="titreResultats"><span id="nbResultats">…</span> masters</h2>
+          <p id="rappelFiltres"></p>
+          <label>
+            Trier par
+            <select id="selectTri">
+              <option value="acces">Taux d'accès</option>
+              <option value="emploiStable">Emploi stable</option>
+              <option value="places">Places</option>
+            </select>
+          </label>
+        </header>
+
+        <!-- État 1 : chargement -->
+        <p id="chargement" role="status">Chargement des masters…</p>
+
+        <!-- État 2 : erreur -->
+        <div id="erreur" role="alert" hidden>
+          <h3>Impossible de charger les données</h3>
+          <p>Le serveur des masters ne répond pas. Vérifie ta connexion, puis réessaie.</p>
+          <button type="button" id="boutonReessayer">Réessayer</button>
+        </div>
+
+        <!-- État 3 : aucun résultat -->
+        <section id="aucunResultat" aria-labelledby="titreAucunResultat" hidden>
+          <h3 id="titreAucunResultat">Aucun master ne correspond</h3>
+          <p>Essaie une autre recherche, une autre mention ou une autre ville.</p>
+          <ul id="filtresActifs"></ul>
+          <button type="button" id="boutonReinitialiser">Réinitialiser les filtres</button>
+        </section>
+
+        <!-- Les masters sont ajoutés ici par le JS : un <li><article> par master -->
+        <ol id="listeMasters"></ol>
+
+        <button type="button" id="boutonPlus" hidden>Afficher 20 masters de plus</button>
+      </section>
+    </section>
+
+    <!-- ====================== PAGE À PROPOS ====================== -->
+    <section id="a-propos" aria-labelledby="titreAPropos" hidden>
+      <p class="surtitre">À propos</p>
+      <h1 id="titreAPropos">Le projet et ses sources</h1>
+      <p class="intro">
+        MAPSTER aide les étudiants de licence à découvrir les masters publics de droit
+        et de science politique, et ce qu'ils deviennent après.
+      </p>
+
+      <section aria-labelledby="titreLire">
+        <h2 id="titreLire">Comment lire les chiffres</h2>
+        <dl class="definitions">
+          <div>
+            <dt>Taux d'accès</dt>
+            <dd>Nombre de propositions d'admission divisé par le nombre de candidats. Plus il est bas, plus le master est sélectif.</dd>
+          </div>
+          <div>
+            <dt>Places</dt>
+            <dd>Capacité d'accueil annoncée par la formation pour la session.</dd>
+          </div>
+          <div>
+            <dt>Candidats</dt>
+            <dd>Nombre de candidatures reçues. Une même personne peut candidater à plusieurs masters.</dd>
+          </div>
+          <div>
+            <dt>Admis</dt>
+            <dd>Candidats qui ont accepté une proposition.</dd>
+          </div>
+          <div>
+            <dt>Rang du dernier appelé</dt>
+            <dd>Position, dans le classement de la formation, du dernier candidat à avoir reçu une proposition.</dd>
+          </div>
+          <div>
+            <dt>Emploi stable</dt>
+            <dd>Part des emplois stables parmi les diplômés en emploi, 30 mois après le master. Donnée par établissement, pas par master.</dd>
+          </div>
+          <div>
+            <dt>Échantillon fragile</dt>
+            <dd>L'enquête a reçu peu de réponses : le chiffre est à prendre avec prudence.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <aside aria-label="Sources et limites">
+        <section aria-labelledby="titreDonnees">
+          <h2 id="titreDonnees">Les données</h2>
+          <p>Deux jeux de données ouverts de data.gouv.fr : les candidatures en master et l'insertion professionnelle des diplômés de master.</p>
+          <p>Elles sont lues via l'API masters-stats de Le Mans Université.</p>
+          <p>Sessions disponibles : <span id="aProposSessions">…</span>.</p>
+        </section>
+        <section aria-labelledby="titreLimites">
+          <h2 id="titreLimites">Les limites</h2>
+          <p>L'insertion est connue par établissement, pas par parcours.</p>
+          <p>L'API ne fournit pas de taux d'insertion : nous affichons la part d'emplois stables.</p>
+          <p>L'information sur l'alternance n'est pas fiable dans les données : elle n'est pas affichée.</p>
+          <p>Les enquêtes d'insertion sont plus anciennes que les candidatures (2020 au plus).</p>
+          <p>Certaines formations n'ont pas de statistiques pour une session : la valeur est alors indiquée comme inconnue.</p>
+        </section>
+        <section aria-labelledby="titreProjet">
+          <h2 id="titreProjet">Le projet</h2>
+          <p>SAE 301-303, BUT MMI, IUT de Laval - Le Mans Université, 2026.</p>
+          <p>Groupe 2 : Josse Beurton, Choua Choua-Barkaï, Alina Hell, Kostiantyn Shevchenko.</p>
+        </section>
+      </aside>
+    </section>
   </main>
 
+  <!-- ====================== FICHE MASTER (panneau) ====================== -->
+  <dialog id="ficheMaster" aria-labelledby="ficheTitre">
+    <header>
+      <p class="surtitre">Fiche master</p>
+      <button type="button" id="boutonFermerFiche" aria-label="Fermer la fiche">×</button>
+      <p class="surtitre" id="ficheMention"></p>
+      <h2 id="ficheTitre"></h2>
+      <p>
+        <span id="ficheEtablissement"></span>
+        <span id="ficheLieu"></span>
+      </p>
+    </header>
 
+    <section aria-labelledby="titreCandidater">
+      <h3 id="titreCandidater">Candidater · session <span id="ficheSession"></span></h3>
+      <dl class="chiffres">
+        <div>
+          <dt>Places</dt>
+          <dd id="fichePlaces"></dd>
+        </div>
+        <div>
+          <dt>Candidats</dt>
+          <dd id="ficheCandidats"></dd>
+        </div>
+        <div>
+          <dt>Propositions</dt>
+          <dd id="fichePropositions"></dd>
+        </div>
+        <div>
+          <dt>Admis</dt>
+          <dd id="ficheAdmis"></dd>
+        </div>
+      </dl>
+
+      <figure id="tauxAcces">
+        <figcaption>Taux d'accès</figcaption>
+        <div class="viz"></div>
+      </figure>
+
+      <dl class="chiffres">
+        <div>
+          <dt>Candidats pour 1 place</dt>
+          <dd id="ficheCandidatsParPlace"></dd>
+        </div>
+        <div>
+          <dt>Rang du dernier appelé</dt>
+          <dd id="ficheRang"></dd>
+        </div>
+      </dl>
+
+      <figure id="admisFemmes">
+        <figcaption>Part de femmes parmi les admis</figcaption>
+        <div class="viz"></div>
+      </figure>
+    </section>
+
+    <section aria-labelledby="titreApres">
+      <h3 id="titreApres">Après le master</h3>
+      <figure id="emploiStable">
+        <figcaption>Taux d'emploi stable, 30 mois après le diplôme</figcaption>
+        <div class="viz"></div>
+      </figure>
+      <p class="note" id="ficheNoteEmploi"></p>
+    </section>
+  </dialog>
+
+  <!-- ====================== PIED DE PAGE ====================== -->
+  <footer class="pied">
+    <p class="logo"><img src="images/logo-mapster-blanc.svg" alt="MAPSTER" width="174" height="32" /></p>
+    <p>Données : data.gouv.fr (candidatures Mon Master, insertion professionnelle des diplômés de master) via API masters-stats.</p>
+    <p>BUT MMI · SAE 301-303 · 2026</p>
+  </footer>
 </body>
 
 </html>
