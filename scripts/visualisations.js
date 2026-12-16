@@ -35,6 +35,15 @@
     costume: { dessus: '#B5D4F4', gauche: '#85B7EB', droite: '#378ADD', texte: '#185FA5' },
   };
 
+  // Couleurs communes aux repères des graphiques : graduations (gris) et moyenne du droit (marine du site)
+  const COULEUR_GRADUATION = '#888780';
+  const COULEUR_MOYENNE = '#12263a';
+
+  // Animation en cours de chaque barre 3D (numéro renvoyé par requestAnimationFrame),
+  // pour pouvoir l'arrêter si une nouvelle valeur arrive avant la fin
+  const ANIMATIONS_BARRES = {};
+  const DUREE_ANIMATION = 800; // en millisecondes
+
   /*
    Fonctions et données "publiques" : exporté pas dans MAINAPP.viz
    */
@@ -312,11 +321,16 @@
           label: {
             show: true,
             position: 'center',
-            formatter: `{icone|}\n{pct|${admis.femmes} %}\n{txt|d'admises}`,
+            // dernière ligne, plus petite : la moyenne du droit, pour comparer (rien si elle est inconnue)
+            formatter: `{icone|}\n{pct|${admis.femmes} %}\n{txt|d'admises}`
+              + (admis.moyenneFemmes !== null && admis.moyenneFemmes !== undefined
+                ? `\n{moy|moy. droit : ${admis.moyenneFemmes} %}`
+                : ''),
             rich: {
               icone: { width: 24, height: 40, backgroundColor: { image: 'images/femme.svg' } },
               pct: { fontSize: 28, fontWeight: 'bold', color: '#D4537E', padding: [8, 0, 0, 0] },
-              txt: { fontSize: 13, color: '#888780' }
+              txt: { fontSize: 13, color: '#888780' },
+              moy: { fontSize: 11, color: COULEUR_MOYENNE, padding: [4, 0, 0, 0] }
             }
           }
         },
@@ -332,7 +346,35 @@
   }
 
   /**
-   * Crée une barre 3D (cube isométrique) surmontée d'un personnage, sans données
+   * Fonction privée : les 3 faces visibles d'un cube isométrique, du bas (yBas) jusqu'au haut (yHaut).
+   * Sert à la fois pour la barre colorée et pour le cube "fantôme" de 0 à 100 %.
+   * @param {number} x centre horizontal du cube, en pixels
+   * @param {number} yHaut position en pixels du haut du cube
+   * @param {number} yBas position en pixels du bas du cube
+   * @param {number} demiLargeur demi-largeur du cube, en pixels
+   * @param {number} decalage décalage vertical qui donne l'effet isométrique, en pixels
+   * @returns {gauche, droite, dessus} : la liste des 4 coins de chaque face
+   */
+  function facesCube(x, yHaut, yBas, demiLargeur, decalage) {
+    return {
+      gauche: [[x - demiLargeur, yHaut], [x, yHaut + decalage], [x, yBas + decalage], [x - demiLargeur, yBas]],
+      droite: [[x, yHaut + decalage], [x + demiLargeur, yHaut], [x + demiLargeur, yBas], [x, yBas + decalage]],
+      dessus: [[x, yHaut - decalage], [x + demiLargeur, yHaut], [x, yHaut + decalage], [x - demiLargeur, yHaut]],
+    };
+  }
+
+  /**
+   * Fonction privée : courbe d'animation "cubicOut" : démarre vite puis ralentit à la fin.
+   * @param {number} t avancement de l'animation, de 0 (début) à 1 (fin)
+   */
+  function cubicOut(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  /**
+   * Crée une barre 3D (cube isométrique) surmontée d'un personnage, sans données.
+   * La barre "remplit" un cube fantôme qui représente 100 %, avec des graduations 0 / 50 / 100 %
+   * à gauche et un repère à la hauteur de la moyenne des masters de droit.
    * @param {string} cle nom de l'instance dans ECHARTS_INSTANCES ('tauxAcces' ou 'emploiStable')
    * @param {string} selecteur sélecteur CSS du conteneur, ex. '#tauxAcces > .viz'
    * @param {string} personnage 'jeune' ou 'costume' (couleurs et image)
@@ -352,15 +394,18 @@
     const HAUTEUR_PERSO = 60;
 
     const option = {
-      // message affiché à la place de la barre quand la donnée est absente
+      // pas d'animation automatique d'ECharts : c'est animerBarre3D qui fait monter la barre
+      animation: false,
+      // message affiché par-dessus le cube fantôme quand la donnée est absente
       title: {
         show: false,
         text: 'Données\nnon disponibles',
         left: 'center',
         top: 'middle',
-        textStyle: { fontSize: 14, fontWeight: 'normal', color: '#888780' }
+        textStyle: { fontSize: 14, fontWeight: 'normal', color: COULEUR_GRADUATION }
       },
-      // marge en haut pour le personnage, en bas pour la valeur
+      // marge en haut pour le personnage (60 px) et le dessus du cube (20 px) à 100 %,
+      // marge en bas pour la valeur écrite sous la barre
       grid: { top: 90, bottom: 60, left: 0, right: 0 },
       // axes invisibles : une seule catégorie, valeurs de 0 à 100 %
       xAxis: { type: 'category', data: [''], show: false },
@@ -368,64 +413,124 @@
       series: [
         {
           type: 'custom',
-          // renderItem dessine la barre à la main, à partir de sa valeur
+          // renderItem dessine tout à la main.
+          // Chaque donnée est [0, valeur, moyenne] ; -1 veut dire "pas de valeur" (ECharts gère mal les null)
           renderItem: (params, api) => {
             const valeur = api.value(1);
+            const moyenne = api.value(2);
             // api.coord convertit une valeur (0 à 100 %) en position en pixels dans le graphique
-            const haut = api.coord([api.value(0), valeur]);
-            const bas = api.coord([api.value(0), 0]);
-            const x = haut[0];
-            const yHaut = haut[1];
-            const yBas = bas[1];
-            return {
-              type: 'group',
-              children: [
-                // face gauche
-                {
-                  type: 'polygon',
-                  shape: { points: [[x - DEMI_LARGEUR, yHaut], [x, yHaut + DECALAGE], [x, yBas + DECALAGE], [x - DEMI_LARGEUR, yBas]] },
-                  style: { fill: couleurs.gauche }
-                },
-                // face droite
-                {
-                  type: 'polygon',
-                  shape: { points: [[x, yHaut + DECALAGE], [x + DEMI_LARGEUR, yHaut], [x + DEMI_LARGEUR, yBas], [x, yBas + DECALAGE]] },
-                  style: { fill: couleurs.droite }
-                },
-                // dessus (losange)
-                {
-                  type: 'polygon',
-                  shape: { points: [[x, yHaut - DECALAGE], [x + DEMI_LARGEUR, yHaut], [x, yHaut + DECALAGE], [x - DEMI_LARGEUR, yHaut]] },
-                  style: { fill: couleurs.dessus }
-                },
-                // personnage debout sur le dessus : ses pieds sont au centre du losange
-                {
-                  type: 'image',
-                  style: {
-                    image: `images/${personnage}.svg`,
-                    x: x - LARGEUR_PERSO / 2,
-                    y: yHaut - HAUTEUR_PERSO,
-                    width: LARGEUR_PERSO,
-                    height: HAUTEUR_PERSO
-                  }
-                },
-                // valeur écrite sous la barre
-                {
-                  type: 'text',
-                  style: {
-                    text: `${valeur} %`,
-                    x,
-                    y: yBas + DECALAGE + 10,
-                    align: 'center',
-                    fontSize: 28,
-                    fontWeight: 'bold',
-                    fill: couleurs.texte
-                  }
+            const x = api.coord([0, 0])[0];
+            const yZero = api.coord([0, 0])[1];
+            const yCent = api.coord([0, 100])[1];
+            const enfants = [];
+
+            // 1. Cube fantôme de 0 à 100 % : il montre la limite des 100 %, que la barre vient remplir.
+            // Fond presque transparent et contour en pointillés, de la couleur du personnage.
+            const fantome = facesCube(x, yCent, yZero, DEMI_LARGEUR, DECALAGE);
+            ['gauche', 'droite', 'dessus'].forEach((face) => {
+              enfants.push({
+                type: 'polygon',
+                shape: { points: fantome[face] },
+                style: {
+                  fill: couleurs.droite,
+                  fillOpacity: 0.08,
+                  stroke: couleurs.droite,
+                  lineWidth: 1,
+                  lineDash: [4, 3]
                 }
-              ]
-            };
+              });
+            });
+
+            // 2. Graduations 0 / 50 / 100 % sur le côté gauche : un petit trait + le texte
+            [0, 50, 100].forEach((graduation) => {
+              const y = api.coord([0, graduation])[1];
+              enfants.push({
+                type: 'line',
+                shape: { x1: x - DEMI_LARGEUR - 6, y1: y, x2: x - DEMI_LARGEUR - 1, y2: y },
+                style: { stroke: COULEUR_GRADUATION, lineWidth: 1 }
+              });
+              enfants.push({
+                type: 'text',
+                style: {
+                  text: `${graduation} %`,
+                  x: x - DEMI_LARGEUR - 9,
+                  y,
+                  align: 'right',
+                  verticalAlign: 'middle',
+                  fontSize: 11,
+                  fill: COULEUR_GRADUATION
+                }
+              });
+            });
+
+            // Pas de valeur : on s'arrête là (cube fantôme + graduations, et le message du titre)
+            if (valeur < 0) {
+              return { type: 'group', children: enfants };
+            }
+
+            // 3. La barre colorée, du bas jusqu'à la valeur
+            const yHaut = api.coord([0, valeur])[1];
+            const barre = facesCube(x, yHaut, yZero, DEMI_LARGEUR, DECALAGE);
+            enfants.push(
+              { type: 'polygon', shape: { points: barre.gauche }, style: { fill: couleurs.gauche } },
+              { type: 'polygon', shape: { points: barre.droite }, style: { fill: couleurs.droite } },
+              { type: 'polygon', shape: { points: barre.dessus }, style: { fill: couleurs.dessus } }
+            );
+
+            // 4. Repère de la moyenne du droit : un trait qui fait le tour des 2 faces avant
+            // à la hauteur de la moyenne, et le texte à droite du cube.
+            // Il dépend seulement de la moyenne, pas de la valeur animée : il ne bouge donc pas.
+            if (moyenne >= 0) {
+              const yMoyenne = api.coord([0, moyenne])[1];
+              enfants.push({
+                type: 'polyline',
+                shape: { points: [[x - DEMI_LARGEUR, yMoyenne], [x, yMoyenne + DECALAGE], [x + DEMI_LARGEUR, yMoyenne]] },
+                style: { stroke: COULEUR_MOYENNE, lineWidth: 2, fill: null }
+              });
+              enfants.push({
+                type: 'text',
+                style: {
+                  text: `moy. droit ${moyenne} %`,
+                  x: x + DEMI_LARGEUR + 6,
+                  y: yMoyenne,
+                  align: 'left',
+                  verticalAlign: 'middle',
+                  fontSize: 12,
+                  fill: COULEUR_MOYENNE
+                }
+              });
+            }
+
+            // 5. Personnage debout sur le dessus : ses pieds sont au centre du losange
+            enfants.push({
+              type: 'image',
+              style: {
+                image: `images/${personnage}.svg`,
+                x: x - LARGEUR_PERSO / 2,
+                y: yHaut - HAUTEUR_PERSO,
+                width: LARGEUR_PERSO,
+                height: HAUTEUR_PERSO
+              }
+            });
+
+            // 6. Valeur écrite sous la barre (arrondie, car elle change pendant l'animation)
+            enfants.push({
+              type: 'text',
+              style: {
+                text: `${Math.round(valeur)} %`,
+                x,
+                y: yZero + DECALAGE + 10,
+                align: 'center',
+                fontSize: 28,
+                fontWeight: 'bold',
+                fill: couleurs.texte
+              }
+            });
+
+            return { type: 'group', children: enfants };
           },
-          data: []
+          // au départ : pas de valeur ni de moyenne, on ne voit que le cube fantôme
+          data: [[0, -1, -1]]
         }
       ]
     };
@@ -433,20 +538,49 @@
   }
 
   /**
+   * Fait monter une barre 3D de 0 jusqu'à sa valeur, avec la courbe cubicOut.
+   * Seule la valeur change à chaque image : la moyenne reste fixe, donc son repère ne bouge pas.
+   * @param {string} cle nom de l'instance ('tauxAcces' ou 'emploiStable')
+   * @param {number} valeur valeur finale, en %
+   * @param {number} moyenne moyenne du droit en %, ou -1 si elle est inconnue
+   */
+  window.MAINAPP.viz.animerBarre3D = function (cle, valeur, moyenne) {
+    // arrête l'animation précédente de cette barre, s'il y en a une
+    cancelAnimationFrame(ANIMATIONS_BARRES[cle]);
+    const debut = performance.now();
+    // une "image" de l'animation : calcule la hauteur du moment et redessine la barre
+    const image = (maintenant) => {
+      const avancement = Math.min((maintenant - debut) / DUREE_ANIMATION, 1);
+      ECHARTS_INSTANCES[cle].setOption({
+        series: [{ data: [[0, valeur * cubicOut(avancement), moyenne]] }]
+      });
+      if (avancement < 1) {
+        ANIMATIONS_BARRES[cle] = requestAnimationFrame(image);
+      }
+    };
+    ANIMATIONS_BARRES[cle] = requestAnimationFrame(image);
+  }
+
+  /**
    * Met à jour une barre 3D
    * @param {string} cle nom de l'instance ('tauxAcces' ou 'emploiStable')
-   * @param {Object|null} barre {nom, valeur, personnage}, ou null si aucune formation n'est choisie
+   * @param {Object|null} barre {nom, valeur, moyenne, personnage}, ou null si aucune formation n'est choisie
    */
   window.MAINAPP.viz.updateBarre3D = function (cle, barre) {
     if (!ECHARTS_INSTANCES[cle]) {
       throw new Error(`L'instance echarts ${cle} n'a pas été initialisée`);
     }
     const disponible = barre !== null && barre.valeur !== null;
-    ECHARTS_INSTANCES[cle].setOption({
-      title: { show: !disponible },
-      // une seule donnée : [catégorie 0, valeur en %], ou rien si la donnée est absente
-      series: [{ data: disponible ? [[0, barre.valeur]] : [] }]
-    });
+    ECHARTS_INSTANCES[cle].setOption({ title: { show: !disponible } });
+    if (disponible) {
+      // la barre monte jusqu'à sa valeur ; -1 = pas de moyenne connue, donc pas de repère
+      const moyenne = barre.moyenne === null || barre.moyenne === undefined ? -1 : barre.moyenne;
+      window.MAINAPP.viz.animerBarre3D(cle, barre.valeur, moyenne);
+    } else {
+      // pas de valeur : on arrête une éventuelle animation et on ne garde que le cube fantôme
+      cancelAnimationFrame(ANIMATIONS_BARRES[cle]);
+      ECHARTS_INSTANCES[cle].setOption({ series: [{ data: [[0, -1, -1]] }] });
+    }
   }
 
   // ===========================================================================

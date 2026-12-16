@@ -132,10 +132,15 @@
     storage.set('formationsAffichees', formationsAffichees);
     storage.set('indicateursCles', pre.calculerIndicateursCles(formationsAffichees));
 
-    // 3. fiche de la formation choisie (null tant qu'aucune n'est choisie)
+    // 3. moyennes de TOUS les masters de la session (pas seulement ceux filtrés) :
+    // c'est le repère "moy. droit" auquel on compare la formation ouverte dans la fiche
+    const moyennes = pre.calculerMoyennes(formations);
+    storage.set('moyennes', moyennes);
+
+    // 4. fiche de la formation choisie (null tant qu'aucune n'est choisie)
     const fiche = filtres.formationId === null
       ? null
-      : pre.prepareDataForFiche(formations, filtres.formationId);
+      : pre.prepareDataForFiche(formations, filtres.formationId, moyennes);
     storage.set('fiche', fiche);
   }
   /**

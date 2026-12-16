@@ -404,12 +404,47 @@
   }
 
   /**
+   * Fonction privée : moyenne arrondie d'une liste de nombres, ou null si la liste est vide
+   */
+  function moyenne(valeurs) {
+    if (valeurs.length === 0) {
+      return null;
+    }
+    return Math.round(valeurs.reduce((total, v) => total + v, 0) / valeurs.length);
+  }
+
+  /**
+   * Calcule la moyenne de chaque indicateur de la fiche, pour servir de repère de comparaison
+   * ("moy. droit"). Les valeurs inconnues (null) sont ignorées.
+   * @param {Array} formations formations sur lesquelles faire la moyenne (tous les masters de la session)
+   * @returns {tauxAcces, tauxEmploiStable, pctAdmisFemmes} : chaque moyenne en %, ou null si aucune valeur
+   */
+  window.MAINAPP.vizDataPreprocessor.calculerMoyennes = function (formations) {
+    // emploi stable : un établissement ne compte qu'une fois, comme dans calculerIndicateursCles
+    // (toutes ses formations ont la même valeur, puisque l'API la donne par établissement)
+    const emploiParEtab = {};
+    formations.forEach((f) => {
+      if (f.tauxEmploiStable !== null) {
+        emploiParEtab[f.etabUai] = f.tauxEmploiStable;
+      }
+    });
+
+    return {
+      tauxAcces: moyenne(formations.map((f) => f.tauxAcces).filter((v) => v !== null)),
+      tauxEmploiStable: moyenne(Object.values(emploiParEtab)),
+      pctAdmisFemmes: moyenne(formations.map((f) => f.pctAdmisFemmes).filter((v) => v !== null)),
+    };
+  }
+
+  /**
    * Prépare les données de la fiche d'une formation : une barre par indicateur, et les parts du donut.
+   * Chaque indicateur est accompagné de la moyenne des masters de droit, pour pouvoir comparer.
    * @param {Array} formations formations de la session
    * @param {string} formationId identifiant (ifc) de la formation choisie
+   * @param {Object|null} moyennes résultat de calculerMoyennes (null = pas de repère)
    * @returns objet {formation, barres, admis}, ou null si la formation est introuvable
    */
-  window.MAINAPP.vizDataPreprocessor.prepareDataForFiche = function (formations, formationId) {
+  window.MAINAPP.vizDataPreprocessor.prepareDataForFiche = function (formations, formationId, moyennes = null) {
     // retrouve la formation choisie par son identifiant
     const formation = formations.find((f) => f.idFormation === formationId);
     if (!formation) {
@@ -417,14 +452,19 @@
     }
     return {
       formation,
-      // une barre = un indicateur, tous en % (même axe de 0 à 100)
+      // une barre = un indicateur, tous en % (même axe de 0 à 100), avec la moyenne du droit
       barres: [
-        { nom: "Taux d'accès", valeur: formation.tauxAcces, personnage: 'jeune' },
-        { nom: "Taux d'emploi stable", valeur: formation.tauxEmploiStable, personnage: 'costume' },
+        { nom: "Taux d'accès", valeur: formation.tauxAcces, moyenne: moyennes ? moyennes.tauxAcces : null, personnage: 'jeune' },
+        { nom: "Taux d'emploi stable", valeur: formation.tauxEmploiStable, moyenne: moyennes ? moyennes.tauxEmploiStable : null, personnage: 'costume' },
       ],
-      // les 2 parts du donut, en pourcentages (null si l'API n'a pas les chiffres)
+      // les 2 parts du donut, en pourcentages (null si l'API n'a pas les chiffres),
+      // et la part moyenne de femmes admises en droit
       admis: formation.pctAdmisFemmes !== null
-        ? { femmes: formation.pctAdmisFemmes, hommes: 100 - formation.pctAdmisFemmes }
+        ? {
+          femmes: formation.pctAdmisFemmes,
+          hommes: 100 - formation.pctAdmisFemmes,
+          moyenneFemmes: moyennes ? moyennes.pctAdmisFemmes : null,
+        }
         : null,
     };
   }
