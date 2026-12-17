@@ -161,6 +161,21 @@
       });
   }
 
+  /**
+   * Récupère les régions de France au format GeoJSON (fond de carte de la démonstration demoMap2).
+   * C'est un fichier du projet (data/franceRegions.json), pas un appel à l'API.
+   * @returns Promesse des régions de France
+   */
+  window.MAINAPP.network.loadFondCarte = function () {
+    return fetch('data/franceRegions.json')
+      .then((reponse) => {
+        if (!reponse.ok) {
+          throw new Error(`Erreur de récupération de la carte (code ${reponse.status}).`);
+        }
+        return reponse.json();
+      });
+  }
+
   window.MAINAPP.network.requestStats = function (filtres = null, collecte = null) {
     // Création de la requête
     const requete = {};

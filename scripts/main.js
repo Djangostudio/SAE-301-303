@@ -132,6 +132,11 @@
     storage.set('formationsAffichees', formationsAffichees);
     storage.set('indicateursCles', pre.calculerIndicateursCles(formationsAffichees));
 
+    // Bulles de la carte : mêmes filtres que la liste (session, recherche, mention), SAUF la ville.
+    // Sinon, cliquer sur une ville ferait disparaître toutes les autres bulles.
+    const formationsCarte = pre.filtrerFormations(formations, { ...filtres, ville: null });
+    storage.set('carte', pre.prepareDataForCarte(formationsCarte));
+
     // 3. moyennes de TOUS les masters de la session (pas seulement ceux filtrés) :
     // c'est le repère "moy. droit" auquel on compare la formation ouverte dans la fiche
     const moyennes = pre.calculerMoyennes(formations);
@@ -153,9 +158,12 @@
     const mentionsById = storage.get('mentionsById');
 
     // Textes généraux, champs de filtre, indicateurs clés
-    viz.updateTextesGeneraux(storage.get('formationsSession').length, storage.get('villes').length, storage.get('sessions'));
+    viz.updateTextesGeneraux(storage.get('formationsSession').length, storage.get('sessions'));
     viz.updateFiltres(storage.get('mentionsDroit'), storage.get('villes'), storage.get('sessions'), filtres);
     viz.updateIndicateursCles(storage.get('indicateursCles'));
+
+    // Carte : les bulles, et la ville choisie (en marine)
+    viz.updateCarte(storage.get('carte'), filtres.ville);
 
     // Liste des masters, ou état "aucun résultat"
     viz.updateEnteteResultats(formationsAffichees.length, filtres, mentionsById);
@@ -205,6 +213,16 @@
 
   function onSelectVille(ville) {
     changerFiltres({ ville });
+  }
+
+  /**
+   * Clic sur une bulle de la carte : choisit cette ville,
+   * ou retire le filtre si c'est déjà la ville choisie (deuxième clic = désélection).
+   */
+  function onClickVille(ville) {
+    const { storage } = window.MAINAPP;
+    const dejaChoisie = storage.get('filtres').ville === ville;
+    onSelectVille(dejaChoisie ? null : ville);
   }
 
   function onSelectSession(session) {
@@ -261,10 +279,17 @@
     // Promesse 2 : statistiques (ne dépend pas des entités, donc lancée en même temps)
     const promesseStats = chargerStatsDroit();
 
-    // On attend les deux avant de continuer
-    Promise.all([promesseEntites, promesseStats])
+    // Promesse 3 : fond de carte de la France (fichier du projet), lui aussi en même temps
+    const promesseFondCarte = network.loadFondCarte()
+      .then((fondCarte) => storage.set('fondCarte', fondCarte));
+
+    // On attend les trois avant de continuer
+    Promise.all([promesseEntites, promesseStats, promesseFondCarte])
       .then(() => {
         const pre = window.MAINAPP.vizDataPreprocessor;
+
+        // Carte : met en place le fond de carte maintenant qu'il est chargé
+        viz.updateCarteFond(storage.get('fondCarte'));
 
         // sessions disponibles (la plus récente en premier)
         const sessions = pre.listerSessions(storage.get('stats').candidatures);
@@ -297,6 +322,7 @@
     viz.createAdmisFemmes();
     viz.createBarre3D('tauxAcces', '#tauxAcces > .viz', 'jeune');
     viz.createBarre3D('emploiStable', '#emploiStable > .viz', 'costume');
+    viz.createCarte(onClickVille);
 
     // Branche toutes les actions de l'utilisateur sur nos callbacks
     viz.brancherEvenements({

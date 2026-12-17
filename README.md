@@ -31,9 +31,27 @@ Si la page affiche « Impossible de charger les données », vérifiez la connex
 - **« Afficher 20 masters de plus »** allonge la liste.
 - Si aucun master ne correspond, **« Réinitialiser les filtres »** remet tout à zéro.
 
-**Fiche master** : cliquez sur la flèche d'une carte. La fiche montre les chiffres de candidature, le taux d'accès, la part de femmes parmi les admis et le taux d'emploi stable. Fermez-la avec × ou la touche Échap.
+**Fiche master** : cliquez sur la flèche d'une carte. La fiche montre les chiffres de candidature, le taux d'accès, la part de femmes parmi les admis et le taux d'emploi stable. Chaque graphique indique aussi la moyenne des masters de droit (« moy. droit »), pour comparer. Fermez-la avec × ou la touche Échap.
 
 **À propos** (menu en haut) : la définition de chaque chiffre, les sources et les limites des données.
+
+## Deux taux d'accès différents
+
+Le taux d'accès moyen n'est pas calculé de la même façon en haut de la page et dans la fiche. Les deux chiffres peuvent donc être différents, et c'est normal.
+
+- **En haut de la page (indicateur clé)** : total des propositions divisé par total des candidats. Il répond à la question : « Sur toutes les candidatures, combien ont reçu une proposition ? »
+- **Dans la fiche (« moy. droit »)** : moyenne des taux d'accès de tous les masters de la session. Il répond à la question : « Ce master est-il plus sélectif qu'un master de droit habituel ? »
+
+Exemple avec deux masters : A a 10 candidats et 5 propositions (50 %), B a 1 000 candidats et 100 propositions (10 %).
+
+| | Calcul | Résultat |
+|---|---|---|
+| En haut de la page | 105 propositions / 1 010 candidats | 10 % |
+| Dans la fiche | (50 % + 10 %) / 2 | 30 % |
+
+En haut, le gros master compte beaucoup plus. Dans la fiche, chaque master compte pareil. En droit, les masters les plus demandés sont souvent les plus sélectifs : le chiffre du haut est donc plus bas que celui de la fiche.
+
+La moyenne de la fiche ne change pas avec les filtres : elle est toujours calculée sur tous les masters de la session.
 
 ## Limites connues
 

@@ -112,12 +112,20 @@
         </dl>
       </section>
 
-      <!-- Carte (v2) -->
+      <!-- Carte : une bulle par ville, dessinée par ECharts dans la div .viz -->
       <section id="carte" aria-labelledby="titreCarte">
-        <h2 id="titreCarte">Où sont les masters</h2>
-        <p><span id="nbVilles">…</span> villes</p>
+        <header>
+          <h2 id="titreCarte">Où sont les masters</h2>
+          <p><span id="nbVilles">…</span> villes</p>
+        </header>
         <figure>
           <div class="viz"></div>
+          <!-- Légende : la taille des bulles selon le nombre de masters -->
+          <ul class="legende-carte" aria-label="Taille des bulles">
+            <li class="bulle-petite">1 à 5 masters</li>
+            <li class="bulle-moyenne">6 à 15 masters</li>
+            <li class="bulle-grosse">16 et plus masters</li>
+          </ul>
           <figcaption>Clique sur une ville pour filtrer la liste.</figcaption>
         </figure>
       </section>

@@ -426,11 +426,90 @@ main h1 {
   grid-column: 2;
 }
 
+/* Carte "Où sont les masters" : colonne de gauche (2/5 = 40 %), cadre arrondi crème.
+   position: sticky la garde visible quand on fait défiler la liste à droite. */
 #carte {
   align-self: start;
-  padding: 1rem;
+  position: sticky;
+  top: 1rem;
+  padding: 1.25rem 1.25rem 1rem;
   border: 1px solid var(--bordure);
   border-radius: 18px;
+  background: var(--creme);
+}
+
+/* Titre à gauche, nombre de villes à droite */
+#carte > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+#carte h2 {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+#carte > header p {
+  font-family: var(--police-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--texte-doux);
+  white-space: nowrap;
+}
+
+/* Zone où ECharts dessine la carte (ECharts a besoin d'une hauteur) */
+#carte .viz {
+  width: 100%;
+  height: 460px;
+  margin: 0.5rem 0 0.75rem;
+}
+
+/* Légende : un rond bleu de la taille des bulles devant chaque texte */
+.legende-carte {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.legende-carte li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.legende-carte li::before {
+  content: '';
+  border-radius: 50%;
+  background: var(--bleu);
+}
+
+/* mêmes diamètres que les bulles de la carte (tailleBulle dans visualisations.js) */
+.bulle-petite::before {
+  width: 10px;
+  height: 10px;
+}
+
+.bulle-moyenne::before {
+  width: 17px;
+  height: 17px;
+}
+
+.bulle-grosse::before {
+  width: 26px;
+  height: 26px;
+}
+
+#carte figcaption {
+  font-size: 0.85rem;
+  color: var(--texte-doux);
 }
 
 #resultats > header {
@@ -776,7 +855,7 @@ main h1 {
 
 #ficheMaster .viz {
   width: 100%;
-  height: 250px;
+  height: 270px;
 }
 
 /* Note sous l'emploi stable, avec une icône "i" */
@@ -924,6 +1003,16 @@ main h1 {
   #explorer > #carte:not([hidden]),
   #explorer > #carte:not([hidden]) + #resultats {
     grid-column: 1 / -1;
+  }
+
+  /* Carte au-dessus de la liste : elle ne reste plus collée en haut, et elle est moins haute */
+  #carte {
+    position: static;
+    margin-bottom: 1.75rem;
+  }
+
+  #carte .viz {
+    height: 320px;
   }
 
   #a-propos:not([hidden]) {

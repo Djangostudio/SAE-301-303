@@ -26,14 +26,27 @@
     admisFemmes: null,
     tauxAcces: null,
     emploiStable: null,
+    carte: null,
   }
 
   // Couleurs des barres 3D selon le personnage : une teinte claire (dessus), moyenne (face gauche),
   // foncée (face droite), et une pour le texte
+  // (l'étudiant : orange de son sac à dos ; l'homme en costume : bleu de son costume)
   const COULEURS_PERSONNAGE = {
-    jeune: { dessus: '#9FE1CB', gauche: '#5DCAA5', droite: '#1D9E75', texte: '#0F6E56' },
+    jeune: { dessus: '#FBD39B', gauche: '#F6A33C', droite: '#DD8628', texte: '#A8601A' },
     costume: { dessus: '#B5D4F4', gauche: '#85B7EB', droite: '#378ADD', texte: '#185FA5' },
   };
+
+  // Taille des personnages au-dessus des barres, en pixels : même hauteur pour les deux,
+  // largeur calculée avec les proportions de chaque dessin (viewBox de l'image SVG)
+  const HAUTEUR_PERSO = 72;
+  const LARGEUR_PERSO = {
+    jeune: Math.round(HAUTEUR_PERSO * 39 / 122),
+    costume: Math.round(HAUTEUR_PERSO * 36 / 123),
+  };
+
+  // Durée du rebond ("boing") du personnage, quand la barre a fini de monter
+  const DUREE_REBOND = 900; // en millisecondes
 
   // Couleurs communes aux repères des graphiques : graduations (gris) et moyenne du droit (marine du site)
   const COULEUR_GRADUATION = '#888780';
@@ -327,7 +340,8 @@
                 ? `\n{moy|moy. droit : ${admis.moyenneFemmes} %}`
                 : ''),
             rich: {
-              icone: { width: 24, height: 40, backgroundColor: { image: 'images/femme.svg' } },
+              // mêmes proportions que le dessin (viewBox 38 × 125), pour ne pas l'écraser
+              icone: { width: 14, height: 46, backgroundColor: { image: 'images/femme.svg' } },
               pct: { fontSize: 28, fontWeight: 'bold', color: '#D4537E', padding: [8, 0, 0, 0] },
               txt: { fontSize: 13, color: '#888780' },
               moy: { fontSize: 11, color: COULEUR_MOYENNE, padding: [4, 0, 0, 0] }
@@ -372,6 +386,24 @@
   }
 
   /**
+   * Fonction privée : effet "boing" du personnage quand il arrive en haut de la barre.
+   * Il fait 3 petits sauts de plus en plus bas, et s'étire un peu vers le haut quand il est en l'air
+   * (il ne s'écrase jamais : au sol il garde sa taille normale).
+   * @param {number} t avancement du rebond, de 0 (début) à 1 (fin)
+   * @returns {Object} etirement : 0 = taille normale, positif = étiré ;
+   *   saut : hauteur du saut, en pixels
+   */
+  function rebond(t) {
+    const amorti = Math.exp(-3 * t); // les sauts sont de plus en plus bas
+    // |sin| fait 3 "bosses" entre t = 0 et t = 1 : un saut par bosse
+    const hauteur = amorti * Math.abs(Math.sin(3 * Math.PI * t)); // de 0 (au sol) à 1 (en haut)
+    return {
+      etirement: 0.06 * hauteur,
+      saut: 16 * hauteur
+    };
+  }
+
+  /**
    * Crée une barre 3D (cube isométrique) surmontée d'un personnage, sans données.
    * La barre "remplit" un cube fantôme qui représente 100 %, avec des graduations 0 / 50 / 100 %
    * à gauche et un repère à la hauteur de la moyenne des masters de droit.
@@ -390,8 +422,6 @@
     const couleurs = COULEURS_PERSONNAGE[personnage];
     const DEMI_LARGEUR = 40;  // demi-largeur du cube, en pixels
     const DECALAGE = 20;      // décalage vertical qui donne l'effet 3D isométrique
-    const LARGEUR_PERSO = 30;
-    const HAUTEUR_PERSO = 60;
 
     const option = {
       // pas d'animation automatique d'ECharts : c'est animerBarre3D qui fait monter la barre
@@ -404,9 +434,9 @@
         top: 'middle',
         textStyle: { fontSize: 14, fontWeight: 'normal', color: COULEUR_GRADUATION }
       },
-      // marge en haut pour le personnage (60 px) et le dessus du cube (20 px) à 100 %,
+      // marge en haut pour le personnage (72 px), son petit saut et le dessus du cube (20 px) à 100 %,
       // marge en bas pour la valeur écrite sous la barre
-      grid: { top: 90, bottom: 60, left: 0, right: 0 },
+      grid: { top: 110, bottom: 60, left: 0, right: 0 },
       // axes invisibles : une seule catégorie, valeurs de 0 à 100 %
       xAxis: { type: 'category', data: [''], show: false },
       yAxis: { type: 'value', min: 0, max: 100, show: false },
@@ -414,9 +444,11 @@
         {
           type: 'custom',
           // renderItem dessine tout à la main.
-          // Chaque donnée est [0, valeur, moyenne] ; -1 veut dire "pas de valeur" (ECharts gère mal les null)
+          // Chaque donnée est [0, valeur, moyenne, avancement du rebond] ;
+          // -1 veut dire "pas de valeur" (ECharts gère mal les null)
           renderItem: (params, api) => {
             const valeur = api.value(1);
+            const avancementRebond = api.value(3);
             const moyenne = api.value(2);
             // api.coord convertit une valeur (0 à 100 %) en position en pixels dans le graphique
             const x = api.coord([0, 0])[0];
@@ -501,15 +533,19 @@
               });
             }
 
-            // 5. Personnage debout sur le dessus : ses pieds sont au centre du losange
+            // 5. Personnage debout sur le dessus : ses pieds sont au centre du losange.
+            // Pendant le rebond il s'écrase / s'étire (plus haut = moins large) et saute un peu.
+            const { etirement, saut } = avancementRebond >= 0 ? rebond(avancementRebond) : { etirement: 0, saut: 0 };
+            const hauteur = HAUTEUR_PERSO * (1 + etirement);
+            const largeur = LARGEUR_PERSO[personnage] * (1 - etirement / 2);
             enfants.push({
               type: 'image',
               style: {
                 image: `images/${personnage}.svg`,
-                x: x - LARGEUR_PERSO / 2,
-                y: yHaut - HAUTEUR_PERSO,
-                width: LARGEUR_PERSO,
-                height: HAUTEUR_PERSO
+                x: x - largeur / 2,
+                y: yHaut - hauteur - saut,
+                width: largeur,
+                height: hauteur
               }
             });
 
@@ -530,7 +566,7 @@
             return { type: 'group', children: enfants };
           },
           // au départ : pas de valeur ni de moyenne, on ne voit que le cube fantôme
-          data: [[0, -1, -1]]
+          data: [[0, -1, -1, -1]]
         }
       ]
     };
@@ -548,13 +584,19 @@
     // arrête l'animation précédente de cette barre, s'il y en a une
     cancelAnimationFrame(ANIMATIONS_BARRES[cle]);
     const debut = performance.now();
-    // une "image" de l'animation : calcule la hauteur du moment et redessine la barre
+    // une "image" de l'animation : calcule la hauteur du moment et redessine la barre.
+    // 1re partie : la barre monte (le personnage reste normal, rebond = -1) ;
+    // 2e partie : la barre est arrivée, le personnage fait "boing"
     const image = (maintenant) => {
-      const avancement = Math.min((maintenant - debut) / DUREE_ANIMATION, 1);
+      const temps = maintenant - debut;
+      const avancement = Math.min(temps / DUREE_ANIMATION, 1);
+      const avancementRebond = temps < DUREE_ANIMATION
+        ? -1
+        : Math.min((temps - DUREE_ANIMATION) / DUREE_REBOND, 1);
       ECHARTS_INSTANCES[cle].setOption({
-        series: [{ data: [[0, valeur * cubicOut(avancement), moyenne]] }]
+        series: [{ data: [[0, valeur * cubicOut(avancement), moyenne, avancementRebond]] }]
       });
-      if (avancement < 1) {
+      if (avancementRebond < 1) {
         ANIMATIONS_BARRES[cle] = requestAnimationFrame(image);
       }
     };
@@ -579,7 +621,7 @@
     } else {
       // pas de valeur : on arrête une éventuelle animation et on ne garde que le cube fantôme
       cancelAnimationFrame(ANIMATIONS_BARRES[cle]);
-      ECHARTS_INSTANCES[cle].setOption({ series: [{ data: [[0, -1, -1]] }] });
+      ECHARTS_INSTANCES[cle].setOption({ series: [{ data: [[0, -1, -1, -1]] }] });
     }
   }
 
@@ -633,15 +675,247 @@
   }
 
   /**
-   * Met à jour les textes généraux : nombre de masters dans l'introduction, nombre de villes, sessions de l'À propos
+   * Met à jour les textes généraux : nombre de masters dans l'introduction, sessions de l'À propos
+   * (le nombre de villes est mis à jour par updateCarte)
    * @param {number} nbMasters nombre total de masters de la session
-   * @param {number} nbVilles nombre de villes
    * @param {Array} sessions sessions disponibles
    */
-  window.MAINAPP.viz.updateTextesGeneraux = function (nbMasters, nbVilles, sessions) {
+  window.MAINAPP.viz.updateTextesGeneraux = function (nbMasters, sessions) {
     document.querySelector('#nbMastersIntro').textContent = formatNombre(nbMasters);
-    document.querySelector('#nbVilles').textContent = formatNombre(nbVilles);
     document.querySelector('#aProposSessions').textContent = sessions.join(', ');
+  }
+
+  // ===========================================================================
+  // Carte "Où sont les masters" : une bulle par ville sur la carte de France
+  // (sur le modèle de la démonstration demoMap2.js)
+  // ===========================================================================
+
+  // Placement et taille des régions d'outre-mer sur la carte, comme dans la démonstration :
+  // elles sont déplacées à gauche de la métropole
+  const ZONES_DEPLACEES = {
+    Guyane: {
+      left: -7.834939110760255,
+      top: 48.1885808164957,
+      width: 1
+    },
+    Guadeloupe: {
+      left: -7.834939110760255,
+      top: 46,
+      width: 2
+    },
+    Martinique: {
+      left: -7.834939110760255,
+      top: 44,
+      width: 1
+    },
+    Mayotte: {
+      left: -7.834939110760255,
+      top: 42,
+      width: 1
+    },
+    'La R\u00e9union': {
+      left: -7.834939110760255,
+      top: 40,
+      width: 1
+    },
+  };
+
+  // ECharts déplace le contour des régions d'outre-mer, mais pas les bulles.
+  // On garde donc, pour chaque région déplacée, son rectangle d'origine et l'agrandissement appliqué,
+  // pour déplacer nous-mêmes les bulles de la même façon (rempli par updateCarteFond).
+  let deplacementsOutreMer = [];
+
+  /**
+   * Fonction privée : rectangle (longitudes et latitudes min/max) qui entoure une région du GeoJSON
+   * @param {Object} region une "feature" du GeoJSON
+   */
+  function rectangleRegion(region) {
+    const rect = { lonMin: Infinity, lonMax: -Infinity, latMin: Infinity, latMax: -Infinity };
+    // les coordonnées sont des tableaux imbriqués (polygones, îles…) : on les parcourt jusqu'aux points [lon, lat]
+    const parcourir = (coords) => {
+      if (typeof coords[0] === 'number') {
+        rect.lonMin = Math.min(rect.lonMin, coords[0]);
+        rect.lonMax = Math.max(rect.lonMax, coords[0]);
+        rect.latMin = Math.min(rect.latMin, coords[1]);
+        rect.latMax = Math.max(rect.latMax, coords[1]);
+      } else {
+        coords.forEach(parcourir);
+      }
+    };
+    parcourir(region.geometry.coordinates);
+    return rect;
+  }
+
+  /**
+   * Fonction privée : calcule le déplacement de chaque région d'outre-mer, comme le fait ECharts :
+   * le coin bas-gauche du rectangle va en (left, top) et la largeur devient width
+   * @param {Object} fondCarte régions de France au format GeoJSON
+   */
+  function calculerDeplacements(fondCarte) {
+    return fondCarte.features
+      .filter((region) => ZONES_DEPLACEES[region.properties.nom])
+      .map((region) => {
+        const zone = ZONES_DEPLACEES[region.properties.nom];
+        const rect = rectangleRegion(region);
+        return { rect, zone, echelle: zone.width / (rect.lonMax - rect.lonMin) };
+      });
+  }
+
+  /**
+   * Fonction privée : position d'une bulle sur la carte.
+   * Une bulle dans une région d'outre-mer est déplacée dans son encart, les autres ne bougent pas.
+   * @param {Array} coords [longitude, latitude]
+   * @returns [longitude, latitude] sur la carte
+   */
+  function placerSurCarte([lon, lat]) {
+    const dep = deplacementsOutreMer.find(({ rect }) => lon >= rect.lonMin && lon <= rect.lonMax
+      && lat >= rect.latMin && lat <= rect.latMax);
+    if (!dep) {
+      return [lon, lat];
+    }
+    return [
+      dep.zone.left + (lon - dep.rect.lonMin) * dep.echelle,
+      dep.zone.top + (lat - dep.rect.latMin) * dep.echelle
+    ];
+  }
+
+  /**
+   * Fonction privée : taille de la bulle (en pixels) selon le nombre de masters de la ville,
+   * en 3 classes comme la légende de la maquette
+   */
+  function tailleBulle(nbMasters) {
+    if (nbMasters >= 16) {
+      return 26;
+    }
+    if (nbMasters >= 6) {
+      return 17;
+    }
+    return 10;
+  }
+
+  /**
+   * Fonction privée : génère une donnée "compatible echarts" à partir d'une ville
+   * (comme createDataFromCity dans la démonstration)
+   * @param {Object} ville {name, ville, value: [longitude, latitude, nombre de masters]}
+   * @param {string|null} villeSelectionnee ville choisie dans les filtres, ou null
+   */
+  function createDataFromVille(ville, villeSelectionnee) {
+    const choisie = ville.ville === villeSelectionnee;
+    return {
+      name: ville.name,   // nom affiché dans l'infobulle
+      ville: ville.ville, // valeur brute, renvoyée à main.js au clic
+      // [longitude, latitude, nombre de masters], avec l'outre-mer déplacé dans les encarts
+      value: [...placerSurCarte(ville.value), ville.value[2]],
+      // la ville choisie est un peu plus grosse et en marine, les autres en bleu
+      symbolSize: tailleBulle(ville.value[2]) + (choisie ? 6 : 0),
+      itemStyle: { color: choisie ? '#12263a' : '#558ef4' }
+    };
+  }
+
+  /**
+   * Fonction privée : crée les options complètes de la carte, sans bulles
+   * (comme createFullOption dans la démonstration)
+   */
+  function createFullOption() {
+    return {
+      geo: { // système de coordonnées géographique
+        map: 'France', // nom de la carte enregistrée avec registerMap
+        roam: true, // autorise le déplacement et le zoom avec la souris
+        nameProperty: 'nom', // propriété des données de carte qui donne le nom des régions
+        itemStyle: {
+          areaColor: '#dceef2', // couleur des régions (bleu clair)
+          borderColor: '#558ef4' // couleur des frontières (bleu)
+        },
+        emphasis: { disabled: true } // les régions ne changent pas au survol
+      },
+      tooltip: { // infobulle au survol d'une bulle : nom de la ville et nombre de masters
+        backgroundColor: '#12263a',
+        textStyle: { color: '#ffffff' },
+        // encodeHTML : le nom vient de l'API, il est affiché comme du texte et jamais comme du code HTML
+        formatter: ({ data }) => `${echarts.format.encodeHTML(data.name)}<br/>${data.value[2]} MASTERS`
+      },
+      series: [
+        {
+          id: 'villes', // identifiant de la série, pour fusionner les données lors des mises à jour
+          name: 'Villes',
+          type: 'scatter',
+          coordinateSystem: 'geo', // les bulles sont placées avec [longitude, latitude]
+          // apparition : les bulles grossissent l'une après l'autre
+          animationDelay: (index) => index * 15,
+          data: []
+        }
+      ]
+    };
+  }
+
+  /**
+   * Créer la structure echart de base de la carte, sans fond de carte ni données
+   * @param {Function} onClickVille callback de main.js, appelé avec la ville (valeur brute) de la bulle cliquée
+   * @param {bool} showLoading indique si l'on doit afficher l'indicateur de chargement ou non
+   */
+  window.MAINAPP.viz.createCarte = function (onClickVille, showLoading = true) {
+    // Si l'instance echart n'existe pas encore, récupère le conteneur du DOM et la créé
+    if (!ECHARTS_INSTANCES.carte) {
+      const chartDom = document.querySelector('#carte .viz');
+      ECHARTS_INSTANCES.carte = echarts.init(chartDom);
+    } else { // Si l'instance existe déjà, la vide de tout contenu
+      ECHARTS_INSTANCES.carte.clear();
+    }
+    // Met en place l'écoute d'évènement click sur les bulles
+    ECHARTS_INSTANCES.carte.on('click', 'series', (evt) => {
+      onClickVille(evt.data.ville);
+    });
+    // La carte se redimensionne avec la fenêtre
+    window.addEventListener('resize', () => ECHARTS_INSTANCES.carte.resize());
+    // Affiche l'indicateur de chargement si demandé
+    if (showLoading) {
+      ECHARTS_INSTANCES.carte.showLoading();
+    }
+  }
+
+  /**
+   * Met en place le fond de carte (les régions de France), une fois qu'il est chargé
+   * @param {Object} fondCarte régions de France au format GeoJSON (data/franceRegions.json)
+   */
+  window.MAINAPP.viz.updateCarteFond = function (fondCarte) {
+    // Vérifie que l'instance existe bien
+    if (!ECHARTS_INSTANCES.carte) {
+      throw new Error("L'instance echarts carte n'a pas été initialisée");
+    }
+    // Enregistrement de la carte avec la modification du placement et de l'échelle des régions d'outre-mer
+    echarts.registerMap('France', fondCarte, ZONES_DEPLACEES);
+    // Calcule comment déplacer les bulles d'outre-mer, de la même façon que leurs régions
+    deplacementsOutreMer = calculerDeplacements(fondCarte);
+    // Masque l'indicateur de chargement
+    ECHARTS_INSTANCES.carte.hideLoading();
+    // Met en place les options complètes de la carte
+    ECHARTS_INSTANCES.carte.setOption(createFullOption());
+  }
+
+  /**
+   * Met à jour les bulles de la carte et le nombre de villes
+   * @param {Array} villes bulles préparées par prepareDataForCarte : [{name, ville, value: [lon, lat, nb]}]
+   * @param {string|null} villeSelectionnee ville choisie dans les filtres (valeur brute), ou null
+   */
+  window.MAINAPP.viz.updateCarte = function (villes, villeSelectionnee) {
+    // Vérifie que l'instance existe bien
+    if (!ECHARTS_INSTANCES.carte) {
+      throw new Error("L'instance echarts carte n'a pas été initialisée");
+    }
+    // Créer l'option de mise à jour (comme createDeltaOption dans la démonstration) :
+    // on ne redonne que la série, avec son id pour la fusionner avec la série existante
+    const option = {
+      series: [
+        {
+          id: 'villes',
+          data: villes.map((ville) => createDataFromVille(ville, villeSelectionnee))
+        }
+      ]
+    };
+    // met à jour l'option dans la visualisation
+    ECHARTS_INSTANCES.carte.setOption(option);
+    // met à jour le nombre de villes au-dessus de la carte
+    document.querySelector('#nbVilles').textContent = formatNombre(villes.length);
   }
 
   /**

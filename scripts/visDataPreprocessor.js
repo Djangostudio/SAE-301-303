@@ -299,6 +299,9 @@
         mentionNom: mention ? mention.nom : '',
         alternance: formation.alternance,
         ville: formation.ville,
+        // position GPS de la formation (null si l'API ne la donne pas), pour la carte
+        latitude: formation.latitude ?? null,
+        longitude: formation.longitude ?? null,
         etabUai: formation.etabUai,
         etabNom: etab ? etab.nom : formation.etabUai,
         academieId: etab ? etab.academieId : null,
@@ -401,6 +404,68 @@
         ? Math.round(valeursEmploi.reduce((t, v) => t + v, 0) / valeursEmploi.length)
         : null,
     };
+  }
+
+  /**
+   * Fonction privée : "AIX EN PROVENCE" devient "Aix En Provence" (nom de ville affiché sur la carte).
+   * Même règle que formatVille dans visualisations.js, qui est privée à ce fichier-là.
+   */
+  function joliNomVille(ville) {
+    return (ville || '').toLowerCase().replace(/(^|[\s-])(\S)/g, (tout, separateur, lettre) => separateur + lettre.toUpperCase());
+  }
+
+  // Rectangles (en degrés) des territoires dessinés sur le fond de carte : la métropole (Corse comprise)
+  // et les 5 régions d'outre-mer. Les bulles d'outre-mer sont ensuite déplacées dans les encarts
+  // par visualisations.js, comme le contour de leur région.
+  // La Polynésie et la Nouvelle-Calédonie ne sont pas sur le fond de carte : leurs formations sont ignorées.
+  const ZONES_CARTE = [
+    { lonMin: -5.5, lonMax: 10, latMin: 41, latMax: 51.5 },       // métropole
+    { lonMin: -62, lonMax: -60.9, latMin: 15.8, latMax: 16.6 },   // Guadeloupe
+    { lonMin: -61.3, lonMax: -60.8, latMin: 14.3, latMax: 14.9 }, // Martinique
+    { lonMin: -54.7, lonMax: -51.5, latMin: 2, latMax: 5.8 },     // Guyane
+    { lonMin: 55.2, lonMax: 55.9, latMin: -21.4, latMax: -20.8 }, // La Réunion
+    { lonMin: 44.9, lonMax: 45.4, latMin: -13.1, latMax: -12.6 }, // Mayotte
+  ];
+
+  /**
+   * Fonction privée : indique si une formation est dans un des territoires du fond de carte
+   */
+  function estSurLaCarte(f) {
+    return ZONES_CARTE.some((z) => f.longitude >= z.lonMin && f.longitude <= z.lonMax
+      && f.latitude >= z.latMin && f.latitude <= z.latMax);
+  }
+
+  /**
+   * Prépare les bulles de la carte : une bulle par ville, placée au milieu de ses formations.
+   * Les formations sans coordonnées GPS, ou hors des territoires du fond de carte, sont ignorées.
+   * @param {Array} formations formations avec indicateurs (déjà filtrées)
+   * @returns tableau [{name, ville, value: [longitude, latitude, nombre de masters]}],
+   *   des plus grosses villes aux plus petites (les petites bulles sont ainsi dessinées par-dessus)
+   */
+  window.MAINAPP.vizDataPreprocessor.prepareDataForCarte = function (formations) {
+    // 1. on garde les formations qu'on peut placer sur la carte
+    const placables = formations.filter((f) => f.ville
+      && typeof f.latitude === 'number' && typeof f.longitude === 'number'
+      && estSurLaCarte(f));
+
+    // 2. dictionnaire ville -> sommes des coordonnées et nombre de masters (comme creerMoyennes… du prof)
+    const parVille = placables.reduce((dico, f) => {
+      const entree = dico[f.ville] || { sommeLon: 0, sommeLat: 0, nb: 0 };
+      entree.sommeLon += f.longitude;
+      entree.sommeLat += f.latitude;
+      entree.nb += 1;
+      dico[f.ville] = entree;
+      return dico;
+    }, {});
+
+    // 3. une bulle par ville, à la position moyenne de ses formations
+    return Object.entries(parVille)
+      .map(([ville, { sommeLon, sommeLat, nb }]) => ({
+        name: joliNomVille(ville), // nom affiché dans l'infobulle
+        ville,                     // valeur brute, la même que dans le filtre "Ville"
+        value: [sommeLon / nb, sommeLat / nb, nb],
+      }))
+      .sort((v1, v2) => v2.value[2] - v1.value[2]);
   }
 
   /**
