@@ -146,10 +146,14 @@
         </header>
 
         <!-- État 1 : chargement -->
-        <p id="chargement" role="status">Chargement des masters…</p>
+        <div id="chargement" role="status">
+          <video src="images/images_IA/05-chargement.mp4" autoplay muted loop playsinline aria-hidden="true"></video>
+          <p>Chargement des masters…</p>
+        </div>
 
         <!-- État 2 : erreur -->
         <div id="erreur" role="alert" hidden>
+          <video src="images/images_IA/07-erreur.mp4" autoplay muted loop playsinline aria-hidden="true"></video>
           <h3>Impossible de charger les données</h3>
           <p>Le serveur des masters ne répond pas. Vérifie ta connexion, puis réessaie.</p>
           <button type="button" id="boutonReessayer">Réessayer</button>
@@ -157,6 +161,7 @@
 
         <!-- État 3 : aucun résultat -->
         <section id="aucunResultat" aria-labelledby="titreAucunResultat" hidden>
+          <video src="images/images_IA/06-aucun-resultat.mp4" autoplay muted loop playsinline aria-hidden="true"></video>
           <h3 id="titreAucunResultat">Aucun master ne correspond</h3>
           <p>Essaie une autre recherche, une autre mention ou une autre ville.</p>
           <ul id="filtresActifs"></ul>
@@ -172,6 +177,14 @@
 
     <!-- ====================== PAGE À PROPOS ====================== -->
     <section id="a-propos" aria-labelledby="titreAPropos" hidden>
+      <!-- Illustrations décoratives dans les marges (grands écrans seulement) -->
+      <div class="bord bord-gauche" aria-hidden="true">
+        <img src="images/images_IA/02-apropos-gauche.webp" alt="" aria-hidden="true" loading="lazy" width="700" height="1244" />
+      </div>
+      <div class="bord bord-droite" aria-hidden="true">
+        <img src="images/images_IA/03-apropos-droite.webp" alt="" aria-hidden="true" loading="lazy" width="700" height="1244" />
+      </div>
+
       <p class="surtitre">À propos</p>
       <h1 id="titreAPropos">Le projet et ses sources</h1>
       <p class="intro">
@@ -239,6 +252,7 @@
 
   <!-- ====================== FICHE MASTER (panneau) ====================== -->
   <dialog id="ficheMaster" aria-labelledby="ficheTitre">
+    <img class="banniere" src="images/images_IA/10-banniere-fiche-master.webp" alt="" loading="lazy" width="1000" height="562" />
     <header>
       <p class="surtitre">Fiche master</p>
       <button type="button" id="boutonFermerFiche" aria-label="Fermer la fiche">×</button>
@@ -304,6 +318,7 @@
   </dialog>
 
   <!-- ====================== PIED DE PAGE ====================== -->
+  <img class="bandeau-pied" src="images/images_IA/08-bandeau-footer.webp" alt="" loading="lazy" width="2688" height="395" />
   <footer class="pied">
     <p class="logo"><img src="images/logo-mapster-blanc.svg" alt="MAPSTER" width="174" height="32" /></p>
     <p>Données : data.gouv.fr (candidatures Mon Master, insertion professionnelle des diplômés de master) via API masters-stats.</p>

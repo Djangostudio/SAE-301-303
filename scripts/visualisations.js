@@ -1066,6 +1066,17 @@
     if (etat !== 'liste') {
       document.querySelector('#boutonPlus').hidden = true;
     }
+
+    // Vidéos des états : seule celle de l'état visible joue (aucune si l'utilisateur réduit les animations)
+    const animationsReduites = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.querySelectorAll('#chargement video, #erreur video, #aucunResultat video').forEach((video) => {
+      if (video.parentElement.hidden || animationsReduites) {
+        video.pause();
+        video.currentTime = 0;
+      } else {
+        video.play().catch(() => {}); // lecture refusée ou interrompue : on garde l'image fixe
+      }
+    });
   }
 
   /**

@@ -56,7 +56,6 @@
   --icone-lieu: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6670' stroke-width='1.6'%3E%3Cpath d='M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11z'/%3E%3Ccircle cx='12' cy='10' r='2.3'/%3E%3C/svg%3E");
   --icone-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a1a1a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   --icone-balance: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6670' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v16M7 20h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z'/%3E%3C/svg%3E");
-  --icone-alerte: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a1a1a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3z'/%3E%3Cpath d='M12 10v4M12 17v.01'/%3E%3C/svg%3E");
   --icone-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a1a1a' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5M12 8v.01'/%3E%3C/svg%3E");
 }
 
@@ -66,7 +65,16 @@
   box-sizing: border-box;
 }
 
+/* Les visuels en pleine largeur (100vw) ne créent pas de défilement horizontal */
+html,
 body {
+  overflow-x: clip;
+}
+
+body {
+  display: flex; /* colonne : le pied de page reste en bas, même sur un écran très haut */
+  flex-direction: column;
+  min-height: 100vh;
   margin: 0;
   background: var(--creme);
   color: var(--texte);
@@ -76,6 +84,8 @@ body {
 }
 
 main {
+  flex: 1 0 auto;
+  width: 100%;
   max-width: var(--largeur-max);
   margin: 0 auto;
   padding: 3rem 3.25rem 4.5rem;
@@ -173,6 +183,7 @@ img {
 /* ---------- 2. En-tête ---------- */
 
 .entete {
+  background: var(--creme); /* cache le haut des illustrations fixes de la page À propos */
   display: flex;
   align-items: center;
   gap: 2.5rem;
@@ -259,6 +270,7 @@ main h1 {
   padding: 0.4rem 0.4rem 0.4rem 1rem;
   border: 1px solid var(--bordure);
   border-radius: var(--rayon);
+  background: var(--creme); /* le champ se détache de l'image de fond */
 }
 
 /* Loupe avant le champ */
@@ -412,6 +424,29 @@ main h1 {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   column-gap: 1.75rem;
+  position: relative; /* repère pour l'image de fond */
+}
+
+/* Image de fond derrière le haut de la page : lignes 1 à 4 de la grille (surtitre, h1, intro, recherche).
+   Pleine largeur, et le bas se termine en fondu vers le crème. */
+#explorer::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  grid-row: 1 / 5;
+  grid-column: 1 / -1;
+  top: -3rem; /* remonte jusqu'à l'en-tête (padding de main) */
+  bottom: 0;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  background:
+    linear-gradient(to bottom, transparent 70%, var(--creme)),
+    url('../images/images_IA/01-fond-accueil.webp') 100% 50% / cover no-repeat;
+}
+
+/* Texte plus foncé que les autres intros, pour rester lisible sur l'image */
+#explorer > .intro {
+  color: var(--texte);
 }
 
 #explorer > * {
@@ -685,39 +720,27 @@ main h1 {
   color: var(--texte);
 }
 
-/* Petit cercle qui tourne avant "Chargement des masters…" */
-#chargement::before {
-  content: '';
-  width: 1.4rem;
-  height: 1.4rem;
-  border: 2px solid var(--bordure);
-  border-top-color: var(--texte-doux);
-  border-radius: 50%;
-  animation: tourner 0.8s linear infinite;
+/* Vidéos en boucle, au-dessus du texte de chaque état.
+   Les masques fondent les quatre bords, pour que le beige de la vidéo ne forme pas un carré */
+#chargement video,
+#erreur video,
+#aucunResultat video {
+  display: block;
+  width: 20rem;
+  height: 20rem;
+  mask-image:
+    linear-gradient(to right, transparent, #000 18%, #000 82%, transparent),
+    linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+  mask-composite: intersect;
 }
 
-@keyframes tourner {
-  to {
-    transform: rotate(360deg);
+@media (max-width: 600px) {
+  #chargement video,
+  #erreur video,
+  #aucunResultat video {
+    width: 15rem;
+    height: 15rem;
   }
-}
-
-/* Pastilles rondes avec icône, au-dessus des titres d'état */
-#erreur::before,
-#aucunResultat::before {
-  content: '';
-  width: 3.2rem;
-  height: 3.2rem;
-  border-radius: 50%;
-  background: var(--bleu-clair) center / 1.4rem no-repeat;
-}
-
-#erreur::before {
-  background-image: var(--icone-alerte);
-}
-
-#aucunResultat::before {
-  background-image: var(--icone-loupe);
 }
 
 #erreur h3,
@@ -772,8 +795,19 @@ main h1 {
   background: rgba(18, 38, 58, 0.5);
 }
 
+/* Bannière en haut du panneau : les marges négatives annulent le padding du dialog,
+   et le masque fond le bas de l'image dans le crème du panneau */
+#ficheMaster .banniere {
+  width: calc(100% + 4.2rem);
+  max-width: none;
+  height: 140px;
+  margin: -1.75rem -2.1rem 1rem;
+  object-fit: cover;
+  object-position: 50% 52%;
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+
 #ficheMaster header {
-  position: relative;
   margin-bottom: 1.5rem;
 }
 
@@ -781,15 +815,16 @@ main h1 {
   margin-bottom: 1.4rem;
 }
 
+/* Placé par rapport au dialog, donc par-dessus la bannière */
 #boutonFermerFiche {
   position: absolute;
-  top: -0.6rem;
-  right: 0;
+  top: 1.15rem;
+  right: 2.1rem;
   width: 2.6rem;
   height: 2.6rem;
   border: 1px solid var(--bordure);
   border-radius: 50%;
-  background: transparent;
+  background: var(--creme);
   font-size: 1.3rem;
   line-height: 1;
 }
@@ -885,6 +920,38 @@ main h1 {
   gap: 0 2.25rem;
 }
 
+/* Illustrations dans les marges : fixes, elles ne bougent pas pendant le défilement.
+   Placées derrière tout le reste : l'en-tête et le pied de page passent par-dessus */
+.bord {
+  display: none;
+}
+
+@media (min-width: 1500px) {
+  .bord {
+    display: block;
+    position: fixed;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    width: calc(50% - var(--largeur-max) / 2);
+  }
+
+  .bord-gauche {
+    left: 0;
+  }
+
+  .bord-droite {
+    right: 0;
+  }
+
+  .bord img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 25% 50%;
+  }
+}
+
 #a-propos > .surtitre,
 #a-propos > h1,
 #a-propos > .intro {
@@ -967,6 +1034,18 @@ main h1 {
 
 /* ---------- 10. Pied de page ---------- */
 
+/* Bandeau de villes (fond transparent) : affiché en entier, posé sur le pied de page */
+.bandeau-pied {
+  flex: none;
+  width: 100%;
+  height: auto;
+}
+
+/* Pas de bandeau sur la page À propos */
+main:has(#a-propos:not([hidden])) ~ .bandeau-pied {
+  display: none;
+}
+
 .pied {
   display: flex;
   flex-wrap: wrap;
@@ -987,6 +1066,13 @@ main h1 {
 }
 
 /* ---------- 11. Petits écrans ---------- */
+
+@media (max-width: 1300px) {
+  /* Le soleil descend un peu, pour passer sous le titre */
+  #explorer::before {
+    background-position: 0 0, 100% 35%;
+  }
+}
 
 @media (max-width: 1000px) {
   main,
@@ -1024,7 +1110,18 @@ main h1 {
   }
 }
 
+@media (max-width: 600px) {
+  #ficheMaster .banniere {
+    height: 110px;
+  }
+}
+
 @media (max-width: 650px) {
+  /* Le texte prend toute la largeur : on cadre sur le ciel, à gauche du soleil */
+  #explorer::before {
+    background-position: 0 0, 22% 50%;
+  }
+
   .entete {
     flex-wrap: wrap;
     gap: 0.75rem 1.25rem;
